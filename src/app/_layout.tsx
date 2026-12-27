@@ -32,7 +32,7 @@ function RootNavigator() {
 
   return (
     <Stack
-      screenLayout={({ route, children }) => <LiveScreenGate navigator="root" name={route.name}>{children}</LiveScreenGate>}
+      screenLayout={({ route, children }) => <LiveScreenGate navigator="root" name={route.name} params={route.params}>{children}</LiveScreenGate>}
       screenOptions={{
         headerStyle: { backgroundColor: colors.surface },
         headerTintColor: colors.textPrimary,

@@ -106,6 +106,22 @@ test('in live mode every screen that is not listed as connected is unavailable, 
   assert.equal(state.liveScreen(demo, 'root', 'future/index'), 'connected');
 });
 
+test('an agent gets live shoots and pay in the shoots workspace only, and never the demo screen under the same name', () => {
+  const inWorkspace = activeWorkspace => ({ ...signedIn(['SHOOTS', 'EDITING']), session: { activeWorkspace, availableWorkspaces: ['SHOOTS', 'EDITING'] } });
+  const agent = inWorkspace('SHOOTS');
+  for (const name of ['index', 'orders', 'work', 'schedule']) {
+    assert.equal(state.liveScreen(agent, 'tabs', name), 'agent', name);
+    assert.equal(state.agentScreen(agent.session, 'tabs', name), name);
+    assert.equal(state.liveScreen(inWorkspace('EDITING'), 'tabs', name), 'unavailable', name);
+  }
+  assert.equal(state.liveScreen(agent, 'root', 'events/[id]'), 'agent');
+  assert.equal(state.liveScreen(inWorkspace('EDITING'), 'root', 'events/[id]'), 'unavailable');
+  for (const name of ['orders/[id]/index', 'payroll/index', 'payments/index', 'work']) assert.equal(state.liveScreen(agent, 'root', name), 'unavailable', name);
+  assert.equal(state.liveScreen(agent, 'tabs', 'more'), 'account');
+  assert.equal(state.liveScreen({ ...agent, mode: 'demo' }, 'tabs', 'index'), 'connected');
+  assert.equal(state.liveScreen({ ...agent, isAuthenticated: false }, 'root', 'events/[id]'), 'signIn');
+});
+
 // The gate stands in for the screen, and with it for the router's own redirect (Chromium, 2026-12-27: a signed-out person
 // who opened /payroll saw "Not available yet" and no way to sign in).
 test('a deep link sends a signed-out person to sign-in and an Operations-only person to their notice', () => {

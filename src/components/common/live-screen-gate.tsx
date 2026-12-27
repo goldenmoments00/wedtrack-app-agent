@@ -3,10 +3,11 @@ import { ScrollView, Text, Pressable, StyleSheet } from 'react-native';
 import { Redirect, router } from 'expo-router';
 import { ScreenWrapper } from '@/components/common/screen-wrapper';
 import { useAuth } from '@/context/auth-context';
-import { liveScreen, liveAccountValues } from '@/context/auth-state';
+import { agentScreen, liveScreen, liveAccountValues } from '@/context/auth-state';
+import { AgentScreen } from '@/components/live/agent-screen';
 
-export function LiveScreenGate({ navigator, name, children }: {
-  navigator: 'root' | 'tabs'; name: string; children: React.ReactElement;
+export function LiveScreenGate({ navigator, name, params, children }: {
+  navigator: 'root' | 'tabs'; name: string; params?: object; children: React.ReactElement;
 }) {
   const auth = useAuth();
   const { session, signOut, isPending, authError } = auth;
@@ -14,6 +15,8 @@ export function LiveScreenGate({ navigator, name, children }: {
   if (content === 'connected') return children;
   if (content === 'signIn') return <Redirect href="/(auth)/sign-in" />;
   if (content === 'operations') return <Redirect href="/operations-required" />;
+  const agentScreenName = agentScreen(session, navigator, name);
+  if (content === 'agent' && agentScreenName) return <AgentScreen name={agentScreenName} params={params} />;
   // Opened cold from a link there is nothing to go back to and no tab bar.
   const needsHomeButton = navigator === 'root' && !router.canGoBack();
   return (

@@ -65,6 +65,17 @@ export function createStudioSearchGuard() {
 
 const CONNECTED_ROUTES = ['index', '(tabs)', '(auth)/sign-in', '(auth)/forgot-password', 'operations-required'];
 
+const AGENT_TABS = ['index', 'orders', 'work', 'schedule'] as const;
+const AGENT_SHOOT = 'events/[id]';
+export type AgentScreenName = typeof AGENT_TABS[number] | typeof AGENT_SHOOT;
+
+/** The live screen an agent gets in the place of a demo screen, or null when there is none. */
+export function agentScreen(session: UserSession | null, navigator: 'root' | 'tabs', name: string): AgentScreenName | null {
+  if (session?.activeWorkspace !== 'SHOOTS') return null;
+  if (navigator === 'root') return name === AGENT_SHOOT ? name : null;
+  return AGENT_TABS.find(tab => tab === name) ?? null;
+}
+
 /** What stands in the place of a screen. A screen that is not listed never opens in live mode, because it shows demo data. */
 export function liveScreen(auth: RouteState, navigator: 'root' | 'tabs', name: string) {
   if (auth.mode === 'demo') return 'connected';
@@ -72,6 +83,7 @@ export function liveScreen(auth: RouteState, navigator: 'root' | 'tabs', name: s
   // The router puts its own redirect inside the screen, where this stand-in would hide it.
   if (!auth.isAuthenticated) return 'signIn';
   if (authRoutes(auth)?.operations) return 'operations';
+  if (agentScreen(auth.session, navigator, name)) return 'agent';
   return name === 'profile/index' || (navigator === 'tabs' && name === 'more') ? 'account' : 'unavailable';
 }
 
