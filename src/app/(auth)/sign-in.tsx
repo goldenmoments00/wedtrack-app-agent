@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -23,11 +23,18 @@ import { useAuth } from '@/context/auth-context';
 import { useTheme } from '@/hooks/use-theme';
 import { DEMO_PERSONAS } from '@/fixtures/personas';
 import { DEMO_STUDIOS } from '@/fixtures/studios';
+import { signInErrorMessage, signInFeedback } from '@/services/auth-errors';
 
 // WedTrack App Icon Logo
 const WT_LOGO = require('../../../assets/images/wt-app-icon.png');
 
 export default function SignInScreen() {
+  const { mode, currentPersona } = useAuth();
+  // Reset credentials before painting a different mode, but keep them through retries.
+  return <SignInForm key={mode === 'demo' ? currentPersona?.id ?? 'demo' : 'live'} />;
+}
+
+function SignInForm() {
   const insets = useSafeAreaInsets();
   const {
     mode,
@@ -38,23 +45,75 @@ export default function SignInScreen() {
     selectStudio,
     switchDemoPersona,
     currentPersona,
+    studioChoices,
+    chooseLiveStudio,
+    authError,
+    restoreIssue,
+    cancelStudioSearch,
+    isLiveConfigured,
+    isPending,
+    refreshSession,
+    signOut,
   } = useAuth();
   const { colors, typography } = useTheme();
 
-  const [emailInput, setEmailInput] = useState(currentPersona?.session.email || 'aarav@aurastudios.in');
-  const [passwordInput, setPasswordInput] = useState('demo1234');
+  const [emailInput, setEmailInput] = useState(mode === 'demo' ? currentPersona?.session.email ?? 'aarav@aurastudios.in' : '');
+  const [passwordInput, setPasswordInput] = useState(mode === 'demo' ? 'demo1234' : '');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const { visibleError, retry } = signInFeedback({ mode, isLiveConfigured, formError: errorMsg, authError, restoreIssue });
+  const [isSearchingStudio, setIsSearchingStudio] = useState(false);
+  const actionPending = useRef(false);
+  const lookupRevision = useRef(0);
+  const searchPending = useRef(false);
+  const busy = isSubmitting || isPending || isSearchingStudio;
+
+  const handleAnotherAccount = async () => {
+    if (busy || actionPending.current || searchPending.current) return;
+    actionPending.current = true;
+    setEmailInput('');
+    setPasswordInput('');
+    setErrorMsg(null);
+    try { await signOut(); } finally { actionPending.current = false; }
+  };
+
+  const closeStudioModal = () => {
+    ++lookupRevision.current;
+    cancelStudioSearch();
+    searchPending.current = false;
+    setIsSearchingStudio(false);
+    setIsStudioModalOpen(false);
+  };
+
+  useEffect(() => () => {
+    ++lookupRevision.current;
+    cancelStudioSearch();
+  }, [cancelStudioSearch]);
+
+  const handleChooseStudio = async (membershipId: string) => {
+    if (busy || actionPending.current || searchPending.current) return;
+    actionPending.current = true;
+    setIsSubmitting(true);
+    setErrorMsg(null);
+    try {
+      await chooseLiveStudio(membershipId);
+    } catch (error) {
+      setErrorMsg(signInErrorMessage(error));
+    } finally {
+      actionPending.current = false;
+      setIsSubmitting(false);
+    }
+  };
 
   // Studio Selector State
   const [isStudioModalOpen, setIsStudioModalOpen] = useState(false);
   const [customSubdomain, setCustomSubdomain] = useState('');
-  const [isSearchingStudio, setIsSearchingStudio] = useState(false);
-
   // Staff Personas Drawer State
   const [isPersonaDrawerExpanded, setIsPersonaDrawerExpanded] = useState(false);
 
   const handleSignIn = async () => {
+    if (busy || actionPending.current || searchPending.current) return;
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     } catch {}
@@ -63,46 +122,62 @@ export default function SignInScreen() {
       setErrorMsg('Please enter your staff email address');
       return;
     }
+    if (mode === 'live' && !passwordInput) {
+      setErrorMsg('Please enter your password');
+      return;
+    }
+    actionPending.current = true;
     setIsSubmitting(true);
     setErrorMsg(null);
     try {
-      const ok = await signIn(emailInput, passwordInput);
-      if (ok) {
+      const ok = await signIn(emailInput, passwordInput, () => setPasswordInput(''));
+      if (ok && mode === 'demo') {
         router.replace('/(tabs)');
       }
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Authentication failed. Please check your credentials.');
+    } catch (error) {
+      setErrorMsg(signInErrorMessage(error, { studio: selectedStudio?.subdomain }));
     } finally {
+      actionPending.current = false;
       setIsSubmitting(false);
     }
   };
 
   const handleQuickPersona = async (personaId: string) => {
+    if (busy || actionPending.current || searchPending.current) return;
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     } catch {}
+    if (mode !== 'demo') return;
     await switchDemoPersona(personaId);
     router.replace('/(tabs)');
   };
 
   const handleLookupCustomStudio = async () => {
-    if (!customSubdomain.trim()) return;
+    if (busy || actionPending.current || searchPending.current || !customSubdomain.trim()) return;
+    const revision = ++lookupRevision.current;
+    searchPending.current = true;
     setIsSearchingStudio(true);
     setErrorMsg(null);
     try {
       const found = await findStudio(customSubdomain.trim());
+      if (revision !== lookupRevision.current) return;
       if (found) {
-        setIsStudioModalOpen(false);
+        closeStudioModal();
         setCustomSubdomain('');
       } else {
-        setErrorMsg(`Studio "${customSubdomain}" not found. Try "goldenmoment" or "aura".`);
+        setErrorMsg(mode === 'demo' ? `Studio "${customSubdomain}" not found. Try "goldenmoment" or "aura".` : 'Studio not found. Check the studio subdomain.');
       }
+    } catch (error) {
+      if (revision === lookupRevision.current) setErrorMsg(signInErrorMessage(error));
     } finally {
-      setIsSearchingStudio(false);
+      if (revision === lookupRevision.current) {
+        searchPending.current = false;
+        setIsSearchingStudio(false);
+      }
     }
   };
 
-  const studioList = Object.values(DEMO_STUDIOS);
+  const studioList = mode === 'demo' ? Object.values(DEMO_STUDIOS) : [];
 
   return (
     <View style={styles.screen}>
@@ -150,7 +225,9 @@ export default function SignInScreen() {
                     styles.modePill,
                     mode === 'demo' ? styles.modePillDemo : styles.modePillLive,
                   ]}
+                  disabled={busy || isSearchingStudio}
                   onPress={() => {
+                    if (busy || actionPending.current || searchPending.current) return;
                     try {
                       Haptics.selectionAsync().catch(() => {});
                     } catch {}
@@ -170,6 +247,7 @@ export default function SignInScreen() {
 
                 <TouchableOpacity
                   style={styles.studioPillBtn}
+                  disabled={busy || studioChoices !== null}
                   onPress={() => setIsStudioModalOpen(true)}
                   activeOpacity={0.7}
                 >
@@ -180,20 +258,52 @@ export default function SignInScreen() {
                     ]}
                   />
                   <Text style={styles.studioPillText} numberOfLines={1}>
-                    {selectedStudio?.name || 'Golden Moment'}
+                    {selectedStudio?.name || (mode === 'demo' ? 'Golden Moment' : 'Studio (optional)')}
                   </Text>
                   <Ionicons name="chevron-down" size={11} color="#6B7280" style={{ marginLeft: 3 }} />
                 </TouchableOpacity>
               </View>
 
               {/* Error Message if present */}
-              {errorMsg && (
+              {visibleError && (
                 <View style={styles.errorBox}>
                   <Ionicons name="alert-circle" size={14} color="#EF4444" style={{ marginRight: 6 }} />
-                  <Text style={styles.errorText}>{errorMsg}</Text>
+                  <Text selectable accessibilityRole="alert" style={styles.errorText}>{visibleError}</Text>
                 </View>
               )}
 
+              {retry && (
+                <TouchableOpacity accessibilityRole="button" disabled={busy} style={styles.recoveryButton} onPress={() => { if (!actionPending.current && !searchPending.current) void refreshSession(); }}>
+                  <Text style={styles.recoveryText}>Retry session</Text>
+                </TouchableOpacity>
+              )}
+              {mode === 'live' && (authError || restoreIssue) && studioChoices === null && (
+                <TouchableOpacity accessibilityRole="button" disabled={busy} style={styles.recoveryButton} onPress={() => { void handleAnotherAccount(); }}>
+                  <Text style={styles.recoveryText}>Use another account</Text>
+                </TouchableOpacity>
+              )}
+              {mode === 'live' && studioChoices !== null ? (
+                <View style={styles.studioChoices}>
+                  <Text style={styles.studioSelectName}>Choose your studio</Text>
+                  {studioChoices.length === 0 && <Text style={styles.modalSheetSub}>No active studios are available. Contact your studio administrator or sign in with another account.</Text>}
+                  {studioChoices.map(studio => (
+                    <TouchableOpacity key={studio.membershipId} style={styles.studioSelectCard}
+                      accessibilityRole="button" disabled={busy}
+                      onPress={() => { void handleChooseStudio(studio.membershipId); }}>
+                      <View style={styles.choiceLabel}>
+                        <Text style={styles.studioSelectName}>{studio.name}</Text>
+                        <Text style={styles.studioSelectSub}>{studio.subdomain}</Text>
+                      </View>
+                      <Ionicons name="chevron-forward" size={20} color="#374151" />
+                    </TouchableOpacity>
+                  ))}
+                  {isSubmitting && <ActivityIndicator accessibilityLabel="Opening studio" />}
+                  <TouchableOpacity accessibilityRole="button" disabled={busy} style={styles.recoveryButton} onPress={() => { void handleAnotherAccount(); }}>
+                    <Text style={styles.recoveryText}>Use another account</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <>
               {/* INPUT 1: E-Mail Address Capsule */}
               <View style={styles.inputCapsule}>
                 <View style={styles.inputBadgeCircle}>
@@ -201,6 +311,10 @@ export default function SignInScreen() {
                 </View>
                 <TextInput
                   style={styles.textInput}
+                  accessibilityLabel="Email address"
+                  autoComplete="email"
+                  editable={!busy}
+                  maxLength={320}
                   value={emailInput}
                   onChangeText={setEmailInput}
                   placeholder="e-mail address"
@@ -218,6 +332,10 @@ export default function SignInScreen() {
                 </View>
                 <TextInput
                   style={styles.textInput}
+                  accessibilityLabel="Password"
+                  autoComplete="current-password"
+                  editable={!busy}
+                  maxLength={256}
                   value={passwordInput}
                   onChangeText={setPasswordInput}
                   placeholder="password"
@@ -226,6 +344,7 @@ export default function SignInScreen() {
                   autoCapitalize="none"
                 />
                 <TouchableOpacity
+                  disabled={busy}
                   style={styles.forgotPillBtn}
                   onPress={() => router.push('/(auth)/forgot-password')}
                   activeOpacity={0.7}
@@ -247,12 +366,14 @@ export default function SignInScreen() {
 
                 {/* Sleek Black Organic Pill Button with arrow */}
                 <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Sign in"
                   style={styles.organicSubmitBtn}
                   onPress={handleSignIn}
-                  disabled={isSubmitting}
+                  disabled={busy}
                   activeOpacity={0.8}
                 >
-                  {isSubmitting ? (
+                  {busy ? (
                     <ActivityIndicator size="small" color="#FFFFFF" />
                   ) : (
                     <View style={styles.submitBtnInner}>
@@ -261,12 +382,15 @@ export default function SignInScreen() {
                   )}
                 </TouchableOpacity>
               </View>
+                </>
+              )}
             </View>
           </View>
 
           {/* BOTTOM DARK CARD: "New in / Staff Personas" (Matching Reference Bottom Card) */}
-          <View style={styles.darkCard}>
+          {mode === 'demo' && <View style={styles.darkCard}>
             <TouchableOpacity
+              disabled={busy}
               style={styles.darkCardHeader}
               onPress={() => {
                 try {
@@ -317,6 +441,7 @@ export default function SignInScreen() {
                   return (
                     <TouchableOpacity
                       key={persona.id}
+                      disabled={busy}
                       style={[
                         styles.personaRowBtn,
                         isCurrent && styles.personaRowBtnActive,
@@ -339,7 +464,7 @@ export default function SignInScreen() {
                 })}
               </View>
             )}
-          </View>
+          </View>}
         </ScrollView>
       </KeyboardAvoidingView>
 
@@ -348,20 +473,21 @@ export default function SignInScreen() {
         visible={isStudioModalOpen}
         transparent
         animationType="fade"
-        onRequestClose={() => setIsStudioModalOpen(false)}
+        onRequestClose={closeStudioModal}
       >
-        <Pressable style={styles.modalOverlay} onPress={() => setIsStudioModalOpen(false)}>
-          <Pressable style={styles.modalSheet} onPress={e => e.stopPropagation()}>
+        <Pressable style={styles.modalOverlay} onPress={closeStudioModal}>
+          <Pressable style={[styles.modalSheet, { paddingBottom: Math.max(insets.bottom, 22) }]} onPress={e => e.stopPropagation()}>
             <View style={styles.modalSheetHeader}>
               <View>
                 <Text style={styles.modalSheetTitle}>Select Studio Workspace</Text>
                 <Text style={styles.modalSheetSub}>Choose active studio brand or enter subdomain</Text>
               </View>
-              <TouchableOpacity onPress={() => setIsStudioModalOpen(false)} style={{ padding: 4 }}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close studio selector" onPress={closeStudioModal} style={styles.modalClose}>
                 <Ionicons name="close" size={22} color="#6B7280" />
               </TouchableOpacity>
             </View>
 
+            {visibleError && <Text selectable accessibilityRole="alert" style={styles.errorText}>{visibleError}</Text>}
             {/* Quick Studios */}
             <View style={{ gap: 8, marginVertical: 12 }}>
               {studioList.map(s => {
@@ -369,13 +495,15 @@ export default function SignInScreen() {
                 return (
                   <TouchableOpacity
                     key={s.subdomain}
+                    disabled={busy}
                     style={[
                       styles.studioSelectCard,
                       isSelected && styles.studioSelectCardActive,
                     ]}
                     onPress={() => {
-                      selectStudio(s);
-                      setIsStudioModalOpen(false);
+                      if (busy || actionPending.current || searchPending.current) return;
+                      void selectStudio(s);
+                      closeStudioModal();
                     }}
                     activeOpacity={0.7}
                   >
@@ -390,9 +518,20 @@ export default function SignInScreen() {
               })}
             </View>
 
+            {mode === 'live' && selectedStudio && <TouchableOpacity disabled={busy} style={styles.recoveryButton} onPress={() => {
+              if (busy || actionPending.current || searchPending.current) return;
+              setCustomSubdomain('');
+              void selectStudio(null);
+              closeStudioModal();
+            }}>
+              <Text style={styles.recoveryText}>Sign in without choosing a studio</Text>
+            </TouchableOpacity>}
             {/* Custom Subdomain Input */}
             <View style={styles.customLookupRow}>
               <TextInput
+                editable={!busy}
+                accessibilityLabel="Studio subdomain"
+                maxLength={63}
                 style={styles.customLookupInput}
                 placeholder="or enter studio slug (e.g. aura)"
                 placeholderTextColor="#9CA3AF"
@@ -401,9 +540,11 @@ export default function SignInScreen() {
                 autoCapitalize="none"
               />
               <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Find studio"
                 style={styles.customLookupBtn}
                 onPress={handleLookupCustomStudio}
-                disabled={isSearchingStudio}
+                disabled={busy || isSearchingStudio}
               >
                 {isSearchingStudio ? (
                   <ActivityIndicator size="small" color="#FFFFFF" />
@@ -420,6 +561,11 @@ export default function SignInScreen() {
 }
 
 const styles = StyleSheet.create({
+  recoveryButton: { minHeight: 48, justifyContent: 'center', paddingVertical: 12 },
+  recoveryText: { color: '#374151', fontSize: 14, fontWeight: '600' },
+  studioChoices: { gap: 12 },
+  choiceLabel: { flex: 1, gap: 4 },
+  modalClose: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   screen: {
     flex: 1,
     backgroundColor: '#F5F2EB', // Refined warm ivory / ecru canvas
@@ -655,7 +801,7 @@ const styles = StyleSheet.create({
   // Organic Black Pill Submit Button
   organicSubmitBtn: {
     backgroundColor: '#111827',
-    height: 44,
+    height: 48,
     width: 68,
     borderRadius: 22,
     flexDirection: 'row',
@@ -789,6 +935,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     padding: 12,
+    minHeight: 48,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: '#E5E7EB',

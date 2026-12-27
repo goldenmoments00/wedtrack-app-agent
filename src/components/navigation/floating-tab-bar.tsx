@@ -17,6 +17,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@/context/auth-context';
+import { workspaceSwitch } from './workspace-switch';
 
 export interface FloatingTabBarProps {
   state: any;
@@ -35,7 +36,8 @@ export function FloatingTabBar({
   emitter,
 }: FloatingTabBarProps) {
   const insets = useSafeAreaInsets();
-  const { session, switchWorkspace, switchDemoPersona } = useAuth();
+  const { mode, session, switchWorkspace, switchDemoPersona } = useAuth();
+  const nextMode = workspaceSwitch(mode, session);
   const router = useRouter();
 
   const workspace = session?.activeWorkspace || 'SHOOTS';
@@ -130,26 +132,18 @@ export function FloatingTabBar({
   };
 
   const handleSwitchMode = async () => {
+    if (!nextMode) return;
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     } catch {}
     setActiveSlot(2);
 
-    if (isAgent) {
-      if (switchDemoPersona) {
-        await switchDemoPersona('editor-default');
-      } else {
-        await switchWorkspace('EDITING');
-      }
-      showToast('Switched to Editor Mode (Vikram Das)');
+    if (nextMode.personaId !== undefined) {
+      await switchDemoPersona(nextMode.personaId);
     } else {
-      if (switchDemoPersona) {
-        await switchDemoPersona('agent-standard');
-      } else {
-        await switchWorkspace('SHOOTS');
-      }
-      showToast('Switched to Agent Mode (Karan Malhotra)');
+      await switchWorkspace(nextMode.workspace);
     }
+    showToast(nextMode.toast);
   };
 
   const navigateTo = (routeName: string, slotIndex: number) => {
@@ -367,23 +361,27 @@ export function FloatingTabBar({
           </TouchableOpacity>
 
           {/* Slot 2 (Center): Switch Button (Opposing Arrows Icon) - Color Coded: Agent Orange / Editor Green */}
-          <TouchableOpacity
-            style={styles.slotBtn}
-            onPress={handleSwitchMode}
-            onLongPress={() => {
-              try {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
-              } catch {}
-              setHubVisible(true);
-            }}
-            activeOpacity={0.7}
-            accessibilityRole="button"
-            accessibilityLabel={isEditor ? 'Switch to Agent Mode' : 'Switch to Editor Mode'}
-          >
-            {activeSlot !== 2 && (
-              <Ionicons name="swap-horizontal" size={24} color={switchModeColor} />
-            )}
-          </TouchableOpacity>
+          {nextMode ? (
+            <TouchableOpacity
+              style={styles.slotBtn}
+              onPress={handleSwitchMode}
+              onLongPress={mode === 'demo' ? () => {
+                try {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
+                } catch {}
+                setHubVisible(true);
+              } : undefined}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel={isEditor ? 'Switch to Agent Mode' : 'Switch to Editor Mode'}
+            >
+              {activeSlot !== 2 && (
+                <Ionicons name="swap-horizontal" size={24} color={switchModeColor} />
+              )}
+            </TouchableOpacity>
+          ) : (
+            <View style={styles.slotBtn} />
+          )}
 
           {/* Slot 3: Editor -> Payment / Agent -> Assigned Work Calendar */}
           <TouchableOpacity
@@ -419,7 +417,7 @@ export function FloatingTabBar({
 
       {/* Staff Persona Modal (Accessible via Long Press on Center Switch) */}
       <Modal
-        visible={hubVisible}
+        visible={mode === 'demo' && hubVisible}
         transparent
         animationType="fade"
         onRequestClose={() => setHubVisible(false)}

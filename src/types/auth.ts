@@ -9,15 +9,15 @@ export type WorkspaceMode = 'OPERATIONS' | 'EDITING' | 'SHOOTS';
 export type AppEnvironmentMode = 'live' | 'demo';
 
 export interface StudioBranding {
-  id: string;
+  id?: string;
   name: string;
   subdomain: string;
   logoUrl?: string;
-  primaryColor: string;
-  currency: string;
-  currencySymbol: string;
-  proEnabled: boolean;
-  termsText: string;
+  primaryColor?: string;
+  currency?: string;
+  currencySymbol?: string;
+  proEnabled?: boolean;
+  termsText?: string;
   customDomain?: string;
   domainStatus?: 'pending' | 'verified' | 'failed';
   adminUpiId?: string;
@@ -40,7 +40,7 @@ export interface UserSession {
   studio: StudioBranding;
   isOwner: boolean;
   agentProfession?: Profession;
-  editorCategories?: EditingCategory[];
+  editorCategories?: string[];
   hasDualCapability: boolean;
   capabilityStatus: {
     shootingActive: boolean;

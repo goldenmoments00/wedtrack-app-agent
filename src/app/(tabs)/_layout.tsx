@@ -3,6 +3,7 @@ import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/context/auth-context';
 import { useTheme } from '@/hooks/use-theme';
+import { LiveScreenGate } from '@/components/common/live-screen-gate';
 import { FloatingTabBar } from '@/components/navigation/floating-tab-bar';
 
 export default function TabLayout() {
@@ -23,6 +24,7 @@ export default function TabLayout() {
 
   return (
     <Tabs
+      screenLayout={({ route, children }) => <LiveScreenGate navigator="tabs" name={route.name}>{children}</LiveScreenGate>}
       tabBar={(props) => <FloatingTabBar {...props} />}
       screenOptions={{
         headerShown: false,

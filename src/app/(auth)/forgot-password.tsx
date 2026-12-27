@@ -3,9 +3,27 @@ import { View, Text, TextInput, StyleSheet } from 'react-native';
 import { router } from 'expo-router';
 import { ScreenWrapper } from '@/components/common/screen-wrapper';
 import { Button } from '@/components/common/button';
+import { useAuth } from '@/context/auth-context';
 import { useTheme } from '@/hooks/use-theme';
 
 export default function ForgotPasswordScreen() {
+  const { mode } = useAuth();
+  const { colors, typography, spacing } = useTheme();
+  if (mode === 'demo') return <DemoForgotPasswordScreen />;
+  return (
+    <ScreenWrapper>
+      <View style={[styles.container, { padding: spacing.xl }]}>
+        <Text style={[typography.largeTitle, { color: colors.textPrimary }]}>Recover Access</Text>
+        <Text style={[typography.body, { color: colors.textSecondary, marginTop: spacing.xs }]}>
+          Reset your password on the WedTrack website, then sign in here.
+        </Text>
+        <Button title="Return to Sign In" onPress={() => router.replace('/(auth)/sign-in')} size="lg" style={{ marginTop: spacing.xl }} />
+      </View>
+    </ScreenWrapper>
+  );
+}
+
+function DemoForgotPasswordScreen() {
   const { colors, typography, spacing, radii } = useTheme();
   const [email, setEmail] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);

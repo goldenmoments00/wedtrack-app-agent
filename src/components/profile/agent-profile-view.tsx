@@ -164,7 +164,7 @@ export function AgentProfileView({ onBack, showBack = true }: AgentProfileViewPr
         setGearKit(storedSummary);
       }
     };
-    loadGearKit();
+    loadGearKit().catch(() => {});
   }, [session?.id]);
 
   const handleSaveGearKit = async (kit: GearKitData, summary: string) => {
