@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/components/common/button';
 import type { LiveRead } from '@/hooks/use-live-read';
@@ -43,17 +43,26 @@ function PayoutUpiForm({ saved, onSaved, onClose }: { saved: PayoutUpi; onSaved:
   const [upiId, setUpiId] = useState(saved.upiId ?? '');
   const [upiName, setUpiName] = useState(saved.upiName ?? '');
   const [currentPassword, setCurrentPassword] = useState('');
+  // A save whose answer was lost may still have reached the studio.
+  const wasSent = useRef(false);
 
   const save = async () => {
     if (!isUpiId(upiId.trim())) throw new Error('Enter a valid UPI ID, for example name@bank.');
     if (!upiName.trim()) throw new Error('Enter the name on the UPI account.');
     if (!currentPassword) throw new Error('Enter your WedTrack password.');
+    wasSent.current = true;
     await myProfile.savePayoutUpi({ upiId: upiId.trim(), upiName: upiName.trim(), currentPassword });
     await onSaved();
+    wasSent.current = false;
+  };
+
+  const close = () => {
+    if (wasSent.current) void onSaved();
+    onClose();
   };
 
   return (
-    <FormSheet title="Payout UPI" saveTitle="Save payout UPI" save={save} onClose={onClose}>
+    <FormSheet title="Payout UPI" saveTitle="Save payout UPI" save={save} onClose={close}>
       <Text style={[typography.subhead, { color: colors.textSecondary }]}>
         Only this studio pays you here. We email you when it changes.
       </Text>
