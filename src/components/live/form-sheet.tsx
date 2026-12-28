@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Modal, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/common/button';
 import { useTheme } from '@/hooks/use-theme';
@@ -39,7 +39,12 @@ export function FormSheet({ title, saveTitle, save, onClose, children }: FormShe
   return (
     <Modal visible animationType="slide" onRequestClose={() => { if (!saving.current) onClose(); }}>
       {/* The space for the clock is outside the scrolling part, so that nothing slides under the clock. */}
-      <View style={[styles.sheet, { backgroundColor: colors.background, paddingTop: insets.top }]}>
+      <KeyboardAvoidingView
+        // The iPhone's ScrollView makes room for the keyboard itself (automaticallyAdjustKeyboardInsets).
+        enabled={Platform.OS === 'android'}
+        behavior="padding"
+        style={[styles.sheet, { backgroundColor: colors.background, paddingTop: insets.top }]}
+      >
         <ScrollView
           contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}
           keyboardShouldPersistTaps="handled"
@@ -53,7 +58,7 @@ export function FormSheet({ title, saveTitle, save, onClose, children }: FormShe
             <Button title={saveTitle} isLoading={isSaving} onPress={() => { void pressSave(); }} style={styles.action} />
           </View>
         </ScrollView>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

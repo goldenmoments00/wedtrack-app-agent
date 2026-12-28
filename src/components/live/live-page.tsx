@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/common/button';
 import { StateView } from '@/components/common/state-view';
@@ -23,6 +24,7 @@ export function LivePage<T>({ live, header, footer, place, children }: LivePageP
   const { data, error, readAgain } = live;
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const headerHeight = useHeaderHeight();
   const [isPulled, setIsPulled] = useState(false);
 
   const refresh = async () => {
@@ -33,7 +35,13 @@ export function LivePage<T>({ live, header, footer, place, children }: LivePageP
 
   return (
     // The space for the clock is outside the scrolling part, so that nothing slides under the clock.
-    <View style={[styles.page, { backgroundColor: colors.background, paddingTop: place === 'tab' ? Math.max(insets.top, 14) : 0 }]}>
+    <KeyboardAvoidingView
+      // The iPhone's ScrollView makes room for the keyboard itself (automaticallyAdjustKeyboardInsets).
+      enabled={Platform.OS === 'android'}
+      behavior="padding"
+      keyboardVerticalOffset={headerHeight}
+      style={[styles.page, { backgroundColor: colors.background, paddingTop: place === 'tab' ? Math.max(insets.top, 14) : 0 }]}
+    >
       <ScrollView
         contentContainerStyle={[styles.content, place === 'tab'
           ? { paddingTop: 6, paddingBottom: TAB_BAR_SPACE }
@@ -53,7 +61,7 @@ export function LivePage<T>({ live, header, footer, place, children }: LivePageP
         {data !== undefined && children(data)}
         {footer}
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
