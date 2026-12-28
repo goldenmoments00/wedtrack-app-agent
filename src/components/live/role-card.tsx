@@ -34,7 +34,14 @@ interface RoleCardProps {
 
 export function RoleCard({ shoot, role, today, onAnswered }: RoleCardProps) {
   const { colors, typography, radii } = useTheme();
-  const [text, setText] = useState(role.submitted ? String(role.count ?? '') : '');
+  const savedText = role.submitted ? String(role.count ?? '') : '';
+  const [text, setText] = useState(savedText);
+  const [lastSavedText, setLastSavedText] = useState(savedText);
+  // The count can also change elsewhere. The box follows it, unless a number is being typed.
+  if (savedText !== lastSavedText) {
+    setLastSavedText(savedText);
+    if (text === lastSavedText) setText(savedText);
+  }
   const [message, setMessage] = useState<{ text: string; isError: boolean } | null>(null);
   const [isSending, setIsSending] = useState(false);
   const [keys] = useState(() => createSubmissionKeys(randomUUID));
@@ -49,6 +56,8 @@ export function RoleCard({ shoot, role, today, onAnswered }: RoleCardProps) {
       setMessage({ text: 'Enter a whole number, at most 1,00,000.', isError: true });
       return;
     }
+    // "1,900" and "1900" are the same count, but only the second equals what the studio gives back.
+    setText(String(count));
     sending.current = true;
     setIsSending(true);
     setMessage(null);
