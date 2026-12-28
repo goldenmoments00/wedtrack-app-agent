@@ -476,84 +476,86 @@ function SignInForm() {
         onRequestClose={closeStudioModal}
       >
         <Pressable style={styles.modalOverlay} onPress={closeStudioModal}>
-          <Pressable style={[styles.modalSheet, { paddingBottom: Math.max(insets.bottom, 22) }]} onPress={e => e.stopPropagation()}>
-            <View style={styles.modalSheetHeader}>
-              <View>
-                <Text style={styles.modalSheetTitle}>Select Studio Workspace</Text>
-                <Text style={styles.modalSheetSub}>Choose active studio brand or enter subdomain</Text>
+          <KeyboardAvoidingView behavior="padding" style={styles.modalKeyboardSpace}>
+            <Pressable style={[styles.modalSheet, { paddingBottom: Math.max(insets.bottom, 22) }]} onPress={e => e.stopPropagation()}>
+              <View style={styles.modalSheetHeader}>
+                <View>
+                  <Text style={styles.modalSheetTitle}>Select Studio Workspace</Text>
+                  <Text style={styles.modalSheetSub}>Choose active studio brand or enter subdomain</Text>
+                </View>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close studio selector" onPress={closeStudioModal} style={styles.modalClose}>
+                  <Ionicons name="close" size={22} color="#6B7280" />
+                </TouchableOpacity>
               </View>
-              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close studio selector" onPress={closeStudioModal} style={styles.modalClose}>
-                <Ionicons name="close" size={22} color="#6B7280" />
-              </TouchableOpacity>
-            </View>
 
-            {visibleError && <Text selectable accessibilityRole="alert" style={styles.errorText}>{visibleError}</Text>}
-            {/* Quick Studios */}
-            <View style={{ gap: 8, marginVertical: 12 }}>
-              {studioList.map(s => {
-                const isSelected = selectedStudio?.subdomain === s.subdomain;
-                return (
-                  <TouchableOpacity
-                    key={s.subdomain}
-                    disabled={busy}
-                    style={[
-                      styles.studioSelectCard,
-                      isSelected && styles.studioSelectCardActive,
-                    ]}
-                    onPress={() => {
-                      if (busy || actionPending.current || searchPending.current) return;
-                      void selectStudio(s);
-                      closeStudioModal();
-                    }}
-                    activeOpacity={0.7}
-                  >
-                    <View style={[styles.studioSelectDot, { backgroundColor: s.primaryColor }]} />
-                    <View style={{ flex: 1, marginLeft: 10 }}>
-                      <Text style={styles.studioSelectName}>{s.name}</Text>
-                      <Text style={styles.studioSelectSub}>{s.subdomain}.wedtrack.com</Text>
-                    </View>
-                    {isSelected && <Ionicons name="checkmark-circle" size={20} color="#FF5500" />}
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+              {visibleError && <Text selectable accessibilityRole="alert" style={styles.errorText}>{visibleError}</Text>}
+              {/* Quick Studios */}
+              <View style={{ gap: 8, marginVertical: 12 }}>
+                {studioList.map(s => {
+                  const isSelected = selectedStudio?.subdomain === s.subdomain;
+                  return (
+                    <TouchableOpacity
+                      key={s.subdomain}
+                      disabled={busy}
+                      style={[
+                        styles.studioSelectCard,
+                        isSelected && styles.studioSelectCardActive,
+                      ]}
+                      onPress={() => {
+                        if (busy || actionPending.current || searchPending.current) return;
+                        void selectStudio(s);
+                        closeStudioModal();
+                      }}
+                      activeOpacity={0.7}
+                    >
+                      <View style={[styles.studioSelectDot, { backgroundColor: s.primaryColor }]} />
+                      <View style={{ flex: 1, marginLeft: 10 }}>
+                        <Text style={styles.studioSelectName}>{s.name}</Text>
+                        <Text style={styles.studioSelectSub}>{s.subdomain}.wedtrack.com</Text>
+                      </View>
+                      {isSelected && <Ionicons name="checkmark-circle" size={20} color="#FF5500" />}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
 
-            {mode === 'live' && selectedStudio && <TouchableOpacity disabled={busy} style={styles.recoveryButton} onPress={() => {
-              if (busy || actionPending.current || searchPending.current) return;
-              setCustomSubdomain('');
-              void selectStudio(null);
-              closeStudioModal();
-            }}>
-              <Text style={styles.recoveryText}>Sign in without choosing a studio</Text>
-            </TouchableOpacity>}
-            {/* Custom Subdomain Input */}
-            <View style={styles.customLookupRow}>
-              <TextInput
-                editable={!busy}
-                accessibilityLabel="Studio subdomain"
-                maxLength={63}
-                style={styles.customLookupInput}
-                placeholder="or enter studio slug (e.g. aura)"
-                placeholderTextColor="#9CA3AF"
-                value={customSubdomain}
-                onChangeText={setCustomSubdomain}
-                autoCapitalize="none"
-              />
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Find studio"
-                style={styles.customLookupBtn}
-                onPress={handleLookupCustomStudio}
-                disabled={busy || isSearchingStudio}
-              >
-                {isSearchingStudio ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.customLookupBtnText}>Verify</Text>
-                )}
-              </TouchableOpacity>
-            </View>
-          </Pressable>
+              {mode === 'live' && selectedStudio && <TouchableOpacity disabled={busy} style={styles.recoveryButton} onPress={() => {
+                if (busy || actionPending.current || searchPending.current) return;
+                setCustomSubdomain('');
+                void selectStudio(null);
+                closeStudioModal();
+              }}>
+                <Text style={styles.recoveryText}>Sign in without choosing a studio</Text>
+              </TouchableOpacity>}
+              {/* Custom Subdomain Input */}
+              <View style={styles.customLookupRow}>
+                <TextInput
+                  editable={!busy}
+                  accessibilityLabel="Studio subdomain"
+                  maxLength={63}
+                  style={styles.customLookupInput}
+                  placeholder="or enter studio slug (e.g. aura)"
+                  placeholderTextColor="#9CA3AF"
+                  value={customSubdomain}
+                  onChangeText={setCustomSubdomain}
+                  autoCapitalize="none"
+                />
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Find studio"
+                  style={styles.customLookupBtn}
+                  onPress={handleLookupCustomStudio}
+                  disabled={busy || isSearchingStudio}
+                >
+                  {isSearchingStudio ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.customLookupBtnText}>Verify</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </Pressable>
+          </KeyboardAvoidingView>
         </Pressable>
       </Modal>
     </View>
@@ -906,6 +908,9 @@ const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.55)',
+  },
+  modalKeyboardSpace: {
+    flex: 1,
     justifyContent: 'flex-end',
   },
   modalSheet: {
