@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, { createContext, useCallback, useContext, useState, useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import type { UserSession, AppEnvironmentMode, WorkspaceMode, StudioBranding } from '@/types/auth';
@@ -45,6 +45,8 @@ interface AuthContextType {
   switchDemoPersona: (personaId: string) => Promise<void>;
   setMode: (mode: AppEnvironmentMode) => Promise<void>;
   refreshSession: () => Promise<void>;
+  /** The studio's current name for the signed-in person, shown everywhere without signing in again. */
+  showSavedName: (person: Pick<UserSession, 'email' | 'name'>) => void;
   updateProfile: (name: string, phone?: string, avatarUrl?: string) => Promise<void>;
   updateAvatar: (avatarUrl: string) => Promise<void>;
   updateStudioUpi: (upiId: string, upiName: string) => Promise<void>;
@@ -382,6 +384,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const showSavedName = useCallback(({ email, name }: Pick<UserSession, 'email' | 'name'>) => {
+    // The email is compared because the answer may arrive after someone else has signed in.
+    setSession(known => (known && known.email === email && known.name !== name ? { ...known, name } : known));
+  }, []);
+
   const updateProfile = async (name: string, phone?: string, avatarUrl?: string) => {
     requireDemoMode(modeRef.current);
     if (session) {
@@ -450,6 +457,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         switchDemoPersona,
         setMode,
         refreshSession,
+        showSavedName,
         updateProfile,
         updateAvatar,
         updateStudioUpi,

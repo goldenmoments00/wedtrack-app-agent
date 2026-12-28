@@ -1,5 +1,7 @@
 import type { ApiClient } from './api-client.ts';
 import { hasShape, isFlag, isListOf, isMoment, isText, isTextOrNull, isWholeNumberOrNull, read } from './answer-shape.ts';
+import { ACHIEVEMENT_CATALOG } from '../types/achievements.ts';
+import type { AchievementTemplate } from '../types/achievements.ts';
 
 export interface GearItem {
   id: string;
@@ -44,6 +46,17 @@ export interface MyProfile {
   details: PersonDetails;
 }
 
+export interface Contact {
+  name: string;
+  phone: string;
+}
+
+export interface BadgeAward {
+  code: string;
+  awardedAt: string;
+  awardedByName: string;
+}
+
 export interface PayoutUpi {
   upiId: string | null;
   upiName: string | null;
@@ -62,6 +75,7 @@ const isDetails = hasShape({
   gear: hasShape({ cameras: isGearList, lenses: isGearList, lights: isGearList, audio: isGearList }), software: isListOf(isText),
 });
 const isProfile = hasShape({ name: isText, email: isText, phone: isTextOrNull, avatarUrl: isTextOrNull, emailVerified: isFlag, details: isDetails });
+const isBadgeAnswer = hasShape({ items: isListOf(hasShape({ code: isText, awardedAt: isMoment, awardedByName: isText })) });
 const isPayoutUpi = hasShape({ upiId: isTextOrNull, upiName: isTextOrNull, changedAt: value => value === null || isMoment(value) });
 
 export class MyProfileService {
@@ -81,7 +95,15 @@ export class MyProfileService {
     return read(await this.client.get('/v1/me/payout-upi'), isPayoutUpi);
   }
 
-  // A new key each time is safe for both: saving the same values again changes nothing (backend spec 10 §5.1, §5.3).
+  async badges(): Promise<BadgeAward[]> {
+    return read<{ items: BadgeAward[] }>(await this.client.get('/v1/me/achievements'), isBadgeAnswer).items;
+  }
+
+  // A new key each time is safe for all three: saving the same values again changes nothing (backend spec 10 §5.1, §5.3).
+  async saveContact(changes: Partial<Contact>): Promise<void> {
+    await this.client.patch('/v1/me/profile', changes, { idempotencyKey: this.newKey() });
+  }
+
   async saveDetails(changes: Partial<PersonDetails>): Promise<void> {
     await this.client.patch('/v1/me/profile/details', changes, { idempotencyKey: this.newKey() });
   }
@@ -89,6 +111,14 @@ export class MyProfileService {
   async savePayoutUpi({ upiId, upiName, currentPassword }: PayoutUpiChange): Promise<void> {
     await this.client.put('/v1/me/payout-upi', { upiId, upiName, currentPassword }, { idempotencyKey: this.newKey() });
   }
+}
+
+/** The app draws the badges, so one that only a newer backend knows is skipped (backend spec 10 §5.2). */
+export function knownBadges(awards: BadgeAward[]): (BadgeAward & { look: AchievementTemplate })[] {
+  return awards.flatMap(award => {
+    const look = ACHIEVEMENT_CATALOG.find(({ code }) => code === award.code);
+    return look ? [{ ...award, look }] : [];
+  });
 }
 
 export function gearName({ brand, model }: GearItem): string {
@@ -105,6 +135,48 @@ export function experienceText(sinceYear: number, currentYear: number): string {
   const years = currentYear - sinceYear;
   if (years <= 0) return `Since ${sinceYear}`;
   return `${years} ${years === 1 ? 'year' : 'years'}, since ${sinceYear}`;
+}
+
+export function contactOf({ name, phone }: Pick<MyProfile, 'name' | 'phone'>): Contact {
+  return { name, phone: phone ?? '' };
+}
+
+/**
+ * 10 to 15 digits, as the backend asks (backend src/lib/phone.ts). Stricter in two ways: the backend drops letters
+ * without a word, and takes a +91 number with a digit missing.
+ */
+function isPhone(phone: string): boolean {
+  if (!/^\+?[\d\s().-]+$/.test(phone)) return false;
+  const digits = phone.replace(/\D/g, '');
+  if (phone.startsWith('+91')) return digits.length === 12;
+  return digits.length >= 10 && digits.length <= 15;
+}
+
+/**
+ * The profile a draft is compared with after a failed save. The studio may have taken what was sent although no answer
+ * came, so those fields are as it holds them now; the others stay as they were when the form opened.
+ */
+export function afterFailedSave(opened: MyProfile, sentFields: string[], current: MyProfile): MyProfile {
+  const withSent = <T extends object>(before: T, now: T): T =>
+    ({ ...before, ...Object.fromEntries(Object.entries(now).filter(([field]) => sentFields.includes(field))) });
+  return { ...withSent(opened, current), details: withSent(opened.details, current.details) };
+}
+
+/** What the person changed. A name or phone they left alone is not checked: older forms saved some that would fail. */
+export function readContact(profile: Pick<MyProfile, 'name' | 'phone'>, draft: Contact): Partial<Contact> {
+  const saved = contactOf(profile);
+  const name = draft.name.trim();
+  const phone = draft.phone.trim();
+  const changes: Partial<Contact> = {};
+  if (name !== saved.name.trim()) {
+    if (!name) throw new Error('Enter your name.');
+    changes.name = name;
+  }
+  if (phone !== saved.phone.trim()) {
+    if (!isPhone(phone)) throw new Error('Enter a full phone number, for example +91 98300 11222.');
+    changes.phone = phone;
+  }
+  return changes;
 }
 
 /** The form's own copy of the details, with the typed fields as text. */

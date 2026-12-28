@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Button } from '@/components/common/button';
@@ -10,6 +10,7 @@ import { myProfile } from '@/services/live-auth-runtime';
 import { ageText, experienceText, GEAR_SECTIONS, gearName } from '@/services/my-profile';
 import type { PersonDetails } from '@/services/my-profile';
 import { currentIndianYear } from '@/services/studio-calendar';
+import { BadgesSection } from './badges';
 import { DetailsForm } from './details-form';
 import { LivePage, PageTitle, SectionTitle } from './live-page';
 import { PayoutUpiSection } from './payout-upi';
@@ -19,47 +20,55 @@ const readProfile = () => myProfile.profile();
 
 /** The signed-in person: who they are, what they tell their studios, and signing out, which works also when nothing loads. */
 export function MyProfile({ isTab }: { isTab: boolean }) {
-  const { session } = useAuth();
+  const { session, showSavedName } = useAuth();
   const [isEditing, setIsEditing] = useState(false);
   const isAgent = session?.roles.includes('AGENT') ?? false;
   const isEditor = session?.roles.includes('EDITOR') ?? false;
-  const isPaidByStudio = isAgent || isEditor;
+  const isCrewOrEditor = isAgent || isEditor;
   const currentYear = currentIndianYear();
 
   const profile = useLiveRead(readProfile, 'my-profile');
-  // Read apart from the details, so that one that fails does not hide the other. Others have no payout UPI (403).
-  const readPayout = useCallback(async () => (isPaidByStudio ? myProfile.payoutUpi() : undefined), [isPaidByStudio]);
+  // Not inside the read: an answer that a newer one has overtaken must not bring an old name back.
+  useEffect(() => {
+    if (profile.data) showSavedName(profile.data);
+  }, [profile.data, showSavedName]);
+  // Each is read apart from the details, so that one that fails does not hide the others. Only crew and editors have a
+  // payout UPI (others get a 403) and are given badges.
+  const readBadges = useCallback(async () => (isCrewOrEditor ? myProfile.badges() : undefined), [isCrewOrEditor]);
+  const badges = useLiveRead(readBadges, 'badges');
+  const readPayout = useCallback(async () => (isCrewOrEditor ? myProfile.payoutUpi() : undefined), [isCrewOrEditor]);
   const payout = useLiveRead(readPayout, 'payout-upi');
-  const readBoth = async () => {
-    await Promise.all([profile.readAgain(), payout.readAgain()]);
+  const readAll = async () => {
+    await Promise.all([profile.readAgain(), badges.readAgain(), payout.readAgain()]);
   };
 
   const footer = (
     <>
-      {isPaidByStudio && <PayoutUpiSection payout={payout} />}
+      {isCrewOrEditor && <BadgesSection badges={badges} />}
+      {isCrewOrEditor && <PayoutUpiSection payout={payout} />}
       <SignOut />
     </>
   );
   return (
-    <LivePage live={{ ...profile, readAgain: readBoth }} place="tab" header={<Identity isTab={isTab} />} footer={footer}>
-      {({ phone, details }) => (
+    <LivePage live={{ ...profile, readAgain: readAll }} place="tab" header={<Identity isTab={isTab} />} footer={footer}>
+      {saved => (
         <>
           <Card>
-            <Row label="Phone" value={phone} />
-            <Row label="Age" value={details.birthYear && ageText(details.birthYear, currentYear)} />
-            <Row label="Experience" value={details.experienceSinceYear && experienceText(details.experienceSinceYear, currentYear)} />
-            <Row label="Based in" value={details.location} />
+            <Row label="Phone" value={saved.phone} />
+            <Row label="Age" value={saved.details.birthYear && ageText(saved.details.birthYear, currentYear)} />
+            <Row label="Experience" value={saved.details.experienceSinceYear && experienceText(saved.details.experienceSinceYear, currentYear)} />
+            <Row label="Based in" value={saved.details.location} />
           </Card>
-          {isAgent && <Gear details={details} />}
+          {isAgent && <Gear details={saved.details} />}
           {isEditor && (
             <>
               <SectionTitle title="My software" />
-              <Card><Value>{details.software.join('\n') || NOT_ADDED}</Value></Card>
+              <Card><Value>{saved.details.software.join('\n') || NOT_ADDED}</Value></Card>
             </>
           )}
           <Button title="Edit my profile" variant="outline" onPress={() => setIsEditing(true)} style={styles.edit} />
           {isEditing && (
-            <DetailsForm saved={details} hasGear={isAgent} hasSoftware={isEditor}
+            <DetailsForm saved={saved} hasGear={isAgent} hasSoftware={isEditor}
               onSaved={profile.readAgain} onClose={() => setIsEditing(false)} />
           )}
         </>

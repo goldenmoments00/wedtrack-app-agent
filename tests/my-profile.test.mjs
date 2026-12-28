@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ageText, draftOf, experienceText, gearName, isUpiId, MyProfileService, readDraft, withSoftware } from '../src/services/my-profile.ts';
+import { afterFailedSave, ageText, contactOf, draftOf, experienceText, gearName, isUpiId, knownBadges, MyProfileService, readContact, readDraft, withSoftware } from '../src/services/my-profile.ts';
 import { ApiError } from '../src/services/api-client.ts';
 
 // Wire shape pinned to backend src/schemas/me.schema.ts (2026-12-28).
@@ -77,4 +77,58 @@ test('a UPI ID follows the rule of the backend', () => {
   // Pattern and length from backend src/services/payout-upi.service.ts.
   for (const good of ['arjun.mehta@okaxis', 'a_b-1@ybl', '9830111222@paytm']) assert.equal(isUpiId(good), true, good);
   for (const bad of ['', 'not a upi', 'arjun@', '@okaxis', 'a@b@c', `${'a'.repeat(100)}@ybl`]) assert.equal(isUpiId(bad), false, bad);
+});
+
+const levelTwo = { code: 'LEVEL_2', awardedAt: '2026-12-09T19:30:00.000Z', awardedByName: 'Aditi Kundu' };
+
+test('badges are read, and an answer of another shape is refused instead of drawn', async () => {
+  const { calls, mine } = service({ items: [levelTwo] });
+  assert.deepEqual(await mine.badges(), [levelTwo]);
+  assert.equal(calls[0].path, '/v1/me/achievements');
+  for (const answer of [null, {}, { items: [{ ...levelTwo, awardedAt: 'yesterday' }] }, { items: [{ ...levelTwo, awardedByName: null }] }]) {
+    await assert.rejects(service(answer).mine.badges(), error => error.code === 'INVALID_RESPONSE');
+  }
+});
+
+test('a badge from a newer backend is skipped and the order of the studio is kept', () => {
+  const shown = knownBadges([{ ...levelTwo, code: 'SHOOTS_10' }, { ...levelTwo, code: 'SHOOTS_500' }, levelTwo]);
+  assert.deepEqual(shown.map(({ look, awardedByName }) => [look.title, awardedByName]), [['10+ Shoots Club', 'Aditi Kundu'], ['Level 2 Pro Shooter', 'Aditi Kundu']]);
+});
+
+const contactChanges = (draft, saved = profile) => readContact(saved, { ...contactOf(saved), ...draft });
+
+test('name and phone go to their own address, with a key', async () => {
+  const { calls, mine } = service(profile);
+  await mine.saveContact({ phone: '+919830111333' });
+  assert.deepEqual(calls, [{ method: 'PATCH', path: '/v1/me/profile', body: { phone: '+919830111333' }, key: 'key-1' }]);
+});
+
+test('only a changed name or phone is sent', () => {
+  assert.deepEqual(contactChanges({}), {});
+  assert.deepEqual(contactChanges({ name: ' Arjun Mehta ' }), {});
+  assert.deepEqual(contactChanges({ name: ' Arjun S. Mehta ' }), { name: 'Arjun S. Mehta' });
+  assert.deepEqual(contactChanges({ phone: ' 98301 11333 ' }), { phone: '98301 11333' });
+  // The studio never recorded a phone: saving something else must not demand one.
+  assert.deepEqual(contactChanges({ name: 'Arjun S. Mehta' }, { ...profile, phone: null }), { name: 'Arjun S. Mehta' });
+  // Kept as an older form saved it, and not touched here.
+  assert.deepEqual(contactChanges({}, { ...profile, name: 'Arjun Mehta ', phone: '12345' }), {});
+});
+
+test('a name or phone the studio would refuse is explained before it is sent', () => {
+  assert.throws(() => contactChanges({ name: '  ' }), /Enter your name/);
+  // 10 to 15 digits, from backend src/lib/phone.ts. It drops letters silently, so they are refused here.
+  for (const phone of ['', '98301', '+91 98301 1133', '1234567890123456', 'call 9830111333']) assert.throws(() => contactChanges({ phone }), /phone number/, phone);
+  for (const phone of ['9830111333', '+91 (98301) 11-333', '098301 11333', '+44 20 7946 0958']) assert.deepEqual(contactChanges({ phone }), { phone });
+});
+
+test('after a failed save the draft is compared with what the studio holds, but only for the fields that were sent', () => {
+  // The answer was lost, but the phone was taken. The place was changed on another device meanwhile.
+  const current = { ...profile, phone: '+919830111333', details: { ...details, location: 'Howrah' } };
+  const before = afterFailedSave(profile, ['phone', 'birthYear'], current);
+  assert.deepEqual(before, { ...profile, phone: '+919830111333' });
+  assert.deepEqual(readContact(before, contactOf(profile)), { phone: '+919830111222' });
+  assert.deepEqual(readDraft(before.details, draftOf(details), 2026), {});
+  // A phone that never arrived can be cleared again.
+  const noPhone = { ...profile, phone: null };
+  assert.deepEqual(readContact(afterFailedSave(noPhone, ['phone'], noPhone), { name: 'Arjun Mehta', phone: '' }), {});
 });
