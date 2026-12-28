@@ -1,0 +1,80 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ageText, draftOf, experienceText, gearName, isUpiId, MyProfileService, readDraft, withSoftware } from '../src/services/my-profile.ts';
+import { ApiError } from '../src/services/api-client.ts';
+
+// Wire shape pinned to backend src/schemas/me.schema.ts (2026-12-28).
+const fx3 = { id: 'b1f0c1de-0d0a-4b59-9a58-0f4f3ad0a001', brand: 'SONY', model: 'FX3' };
+const noGear = { cameras: [], lenses: [], lights: [], audio: [] };
+const details = { birthYear: 1996, experienceSinceYear: 2018, location: 'Behala, Kolkata', gear: { ...noGear, cameras: [fx3] }, software: ['Premiere Pro'] };
+const profile = { name: 'Arjun Mehta', email: 'arjun.mehta@example.in', phone: '+919830111222', avatarUrl: null, emailVerified: true, details };
+const payout = { upiId: 'arjun.mehta@okaxis', upiName: 'Arjun Mehta', changedAt: '2026-12-10T06:30:00.000Z' };
+
+function service(answer) {
+  const calls = [];
+  const reply = method => async (path, body, options) => { calls.push({ method, path, body, key: options?.idempotencyKey }); if (answer instanceof Error) throw answer; return answer; };
+  return { calls, mine: new MyProfileService({ get: reply('GET'), patch: reply('PATCH'), put: reply('PUT') }, () => 'key-1') };
+}
+const changesOf = (draft, saved = details) => readDraft(saved, { ...draftOf(saved), ...draft }, 2026);
+
+test('profile and payout UPI are read, and an answer of another shape is refused instead of drawn', async () => {
+  assert.deepEqual(await service(profile).mine.profile(), profile);
+  assert.deepEqual(await service({ upiId: null, upiName: null, changedAt: null }).mine.payoutUpi(), { upiId: null, upiName: null, changedAt: null });
+  // A backend from before migration 026 answers without details.
+  for (const answer of [{ ...profile, details: undefined }, { ...profile, details: { ...details, gear: { cameras: [] } } }, null]) {
+    await assert.rejects(service(answer).mine.profile(), error => error instanceof ApiError && error.code === 'INVALID_RESPONSE');
+  }
+  await assert.rejects(service({ upiId: 5 }).mine.payoutUpi(), error => error.code === 'INVALID_RESPONSE');
+});
+
+test('a gear brand from a newer backend is kept and shown by its code', () => {
+  assert.equal(gearName(fx3), 'Sony FX3');
+  assert.equal(gearName({ id: 'a', brand: 'OTHER', model: 'Zhiyun Crane 4' }), 'Zhiyun Crane 4');
+  assert.equal(gearName({ id: 'a', brand: 'HASSELBLAD', model: 'X2D' }), 'HASSELBLAD X2D');
+});
+
+test('saving sends each change once, with a key', async () => {
+  const { calls, mine } = service(details);
+  await mine.saveDetails({ location: null });
+  await mine.savePayoutUpi({ upiId: 'arjun.mehta@okaxis', upiName: 'Arjun Mehta', currentPassword: 'Howrah-Bridge-Fog-42' });
+  assert.deepEqual(calls, [
+    { method: 'PATCH', path: '/v1/me/profile/details', body: { location: null }, key: 'key-1' },
+    { method: 'PUT', path: '/v1/me/payout-upi', body: { upiId: 'arjun.mehta@okaxis', upiName: 'Arjun Mehta', currentPassword: 'Howrah-Bridge-Fog-42' }, key: 'key-1' },
+  ]);
+});
+
+test('only what changed is sent, so an old screen cannot overwrite the gear', () => {
+  assert.deepEqual(changesOf({}), {});
+  assert.deepEqual(changesOf({ location: ' Salt Lake ' }), { location: 'Salt Lake' });
+  assert.deepEqual(changesOf({ location: '  ', birthYear: '' }), { location: null, birthYear: null });
+  assert.deepEqual(changesOf({ birthYear: '1996', experienceSinceYear: '2019' }), { experienceSinceYear: 2019 });
+  assert.deepEqual(changesOf({ gear: noGear, software: [] }), { gear: noGear, software: [] });
+});
+
+test('a year the studio would refuse is explained before it is sent', () => {
+  for (const birthYear of ['2026', '2013', '1925', '96', '12', '19966', '1e3']) assert.throws(() => changesOf({ birthYear }), /birth year.*1926 to 2012/, birthYear);
+  assert.deepEqual(changesOf({ birthYear: '2012' }), { birthYear: 2012 });
+  assert.deepEqual(changesOf({ birthYear: '1926' }), { birthYear: 1926 });
+  for (const experienceSinceYear of ['1949', '2027', '8']) assert.throws(() => changesOf({ experienceSinceYear }), /started working.*1950 to 2026/, experienceSinceYear);
+  assert.deepEqual(changesOf({ experienceSinceYear: '2026' }), { experienceSinceYear: 2026 });
+});
+
+test('age and experience follow the current year', () => {
+  assert.equal(ageText(1996, 2026), '30 years');
+  assert.equal(experienceText(2018, 2026), '8 years, since 2018');
+  assert.equal(experienceText(2025, 2026), '1 year, since 2025');
+  assert.equal(experienceText(2026, 2026), 'Since 2026');
+});
+
+test('a software name is added once, whatever its capitals', () => {
+  assert.deepEqual(withSoftware(['Premiere Pro'], ' DaVinci Resolve '), ['Premiere Pro', 'DaVinci Resolve']);
+  assert.throws(() => withSoftware(['Premiere Pro'], 'premiere pro'), /already in your list/);
+  assert.throws(() => withSoftware([], '  '), /Type the name/);
+  assert.throws(() => withSoftware(Array.from({ length: 20 }, (_, index) => `Tool ${index}`), 'One more'), /20/);
+});
+
+test('a UPI ID follows the rule of the backend', () => {
+  // Pattern and length from backend src/services/payout-upi.service.ts.
+  for (const good of ['arjun.mehta@okaxis', 'a_b-1@ybl', '9830111222@paytm']) assert.equal(isUpiId(good), true, good);
+  for (const bad of ['', 'not a upi', 'arjun@', '@okaxis', 'a@b@c', `${'a'.repeat(100)}@ybl`]) assert.equal(isUpiId(bad), false, bad);
+});

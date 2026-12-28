@@ -276,6 +276,10 @@ export class ApiClient {
     return this.request(endpoint, { ...options, method: 'PUT', body: body === undefined ? undefined : JSON.stringify(body) });
   }
 
+  patch<T>(endpoint: string, body?: unknown, options?: RequestOptions): Promise<T> {
+    return this.request(endpoint, { ...options, method: 'PATCH', body: body === undefined ? undefined : JSON.stringify(body) });
+  }
+
   delete<T>(endpoint: string, options?: RequestOptions): Promise<T> {
     return this.request(endpoint, { ...options, method: 'DELETE' });
   }

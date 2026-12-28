@@ -12,12 +12,14 @@ interface LivePageProps<T> {
   live: LiveRead<T>;
   /** Stays in view while the page loads or cannot load, such as the title and the month buttons. */
   header?: React.ReactNode;
+  /** Also always in view, under the content. */
+  footer?: React.ReactNode;
   /** Where the page sits: above the tab bar, or under the title bar of the stack. */
   place: 'tab' | 'stack';
   children: (data: T) => React.ReactNode;
 }
 
-export function LivePage<T>({ live, header, place, children }: LivePageProps<T>) {
+export function LivePage<T>({ live, header, footer, place, children }: LivePageProps<T>) {
   const { data, error, readAgain } = live;
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -48,6 +50,7 @@ export function LivePage<T>({ live, header, place, children }: LivePageProps<T>)
       )}
       {data !== undefined && error && <ReadNotice message={`This may be out of date. ${error.message}`} onRetry={() => { void readAgain(); }} />}
       {data !== undefined && children(data)}
+      {footer}
     </ScrollView>
   );
 }

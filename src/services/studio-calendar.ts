@@ -22,6 +22,10 @@ export function indianDay(moment: Date): string {
   return new Date(moment.getTime() + INDIA_OFFSET_MS).toISOString().slice(0, 10);
 }
 
+export function currentIndianYear(): number {
+  return Number(indianDay(new Date()).slice(0, 4));
+}
+
 export function monthOf(day: string): string {
   return day.slice(0, 7);
 }

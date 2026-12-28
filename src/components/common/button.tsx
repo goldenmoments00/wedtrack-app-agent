@@ -90,6 +90,7 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={title}
       accessibilityState={{ disabled: disabled || isLoading, busy: isLoading }}
       onPress={handlePress}
       disabled={disabled || isLoading}
