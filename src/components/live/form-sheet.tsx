@@ -38,20 +38,22 @@ export function FormSheet({ title, saveTitle, save, onClose, children }: FormShe
 
   return (
     <Modal visible animationType="slide" onRequestClose={() => { if (!saving.current) onClose(); }}>
-      <ScrollView
-        style={{ backgroundColor: colors.background }}
-        contentContainerStyle={[styles.content, { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 32 }]}
-        keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
-      >
-        <Text accessibilityRole="header" style={[typography.title1, { color: colors.textPrimary }]}>{title}</Text>
-        {children}
-        {problem && <Text accessibilityRole="alert" style={[typography.body, { color: colors.dangerText }]}>{problem}</Text>}
-        <View style={styles.actions}>
-          <Button title="Cancel" variant="outline" disabled={isSaving} onPress={onClose} style={styles.action} />
-          <Button title={saveTitle} isLoading={isSaving} onPress={() => { void pressSave(); }} style={styles.action} />
-        </View>
-      </ScrollView>
+      {/* The space for the clock is outside the scrolling part, so that nothing slides under the clock. */}
+      <View style={[styles.sheet, { backgroundColor: colors.background, paddingTop: insets.top }]}>
+        <ScrollView
+          contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+        >
+          <Text accessibilityRole="header" style={[typography.title1, { color: colors.textPrimary }]}>{title}</Text>
+          {children}
+          {problem && <Text accessibilityRole="alert" style={[typography.body, { color: colors.dangerText }]}>{problem}</Text>}
+          <View style={styles.actions}>
+            <Button title="Cancel" variant="outline" disabled={isSaving} onPress={onClose} style={styles.action} />
+            <Button title={saveTitle} isLoading={isSaving} onPress={() => { void pressSave(); }} style={styles.action} />
+          </View>
+        </ScrollView>
+      </View>
     </Modal>
   );
 }
@@ -75,7 +77,8 @@ export function FormField({ label, ...input }: FormFieldProps) {
 }
 
 const styles = StyleSheet.create({
-  content: { flexGrow: 1, paddingHorizontal: 16, gap: 16 },
+  sheet: { flex: 1 },
+  content: { flexGrow: 1, paddingTop: 20, paddingHorizontal: 16, gap: 16 },
   actions: { flexDirection: 'row', gap: 10, marginTop: 8 },
   action: { flex: 1, minHeight: 48 },
   field: { gap: 6 },

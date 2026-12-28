@@ -32,26 +32,28 @@ export function LivePage<T>({ live, header, footer, place, children }: LivePageP
   };
 
   return (
-    <ScrollView
-      style={{ backgroundColor: colors.background }}
-      contentContainerStyle={[styles.content, place === 'tab'
-        ? { paddingTop: Math.max(insets.top, 14) + 6, paddingBottom: TAB_BAR_SPACE }
-        : { paddingTop: 16, paddingBottom: insets.bottom + 32 }]}
-      refreshControl={<RefreshControl refreshing={isPulled} onRefresh={() => { void refresh(); }} />}
-      keyboardShouldPersistTaps="handled"
-      automaticallyAdjustKeyboardInsets
-    >
-      {header}
-      {data === undefined && !error && <StateView type="loading" />}
-      {data === undefined && error && (
-        <View accessibilityRole="alert" style={styles.failure}>
-          <StateView type="error" title="Could not load this" message={error.message} actionTitle="Try again" onAction={() => { void readAgain(); }} />
-        </View>
-      )}
-      {data !== undefined && error && <ReadNotice message={`This may be out of date. ${error.message}`} onRetry={() => { void readAgain(); }} />}
-      {data !== undefined && children(data)}
-      {footer}
-    </ScrollView>
+    // The space for the clock is outside the scrolling part, so that nothing slides under the clock.
+    <View style={[styles.page, { backgroundColor: colors.background, paddingTop: place === 'tab' ? Math.max(insets.top, 14) : 0 }]}>
+      <ScrollView
+        contentContainerStyle={[styles.content, place === 'tab'
+          ? { paddingTop: 6, paddingBottom: TAB_BAR_SPACE }
+          : { paddingTop: 16, paddingBottom: insets.bottom + 32 }]}
+        refreshControl={<RefreshControl refreshing={isPulled} onRefresh={() => { void refresh(); }} />}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+      >
+        {header}
+        {data === undefined && !error && <StateView type="loading" />}
+        {data === undefined && error && (
+          <View accessibilityRole="alert" style={styles.failure}>
+            <StateView type="error" title="Could not load this" message={error.message} actionTitle="Try again" onAction={() => { void readAgain(); }} />
+          </View>
+        )}
+        {data !== undefined && error && <ReadNotice message={`This may be out of date. ${error.message}`} onRetry={() => { void readAgain(); }} />}
+        {data !== undefined && children(data)}
+        {footer}
+      </ScrollView>
+    </View>
   );
 }
 
@@ -90,6 +92,7 @@ export function EmptyNote({ children }: { children: string }) {
 }
 
 const styles = StyleSheet.create({
+  page: { flex: 1 },
   content: { flexGrow: 1, paddingHorizontal: 16 },
   failure: { flexGrow: 1 },
   notice: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderWidth: 1, marginVertical: 12 },
