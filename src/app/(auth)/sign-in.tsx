@@ -489,7 +489,8 @@ function SignInForm() {
                 </TouchableOpacity>
               </View>
 
-              {visibleError && <Text selectable accessibilityRole="alert" style={styles.errorText}>{visibleError}</Text>}
+              {/* The style is made for a row; in this column its flex would leave the message no height. */}
+              {visibleError && <Text selectable accessibilityRole="alert" style={[styles.errorText, { flex: 0 }]}>{visibleError}</Text>}
               {/* Quick Studios */}
               <View style={{ gap: 8, marginVertical: 12 }}>
                 {studioList.map(s => {
