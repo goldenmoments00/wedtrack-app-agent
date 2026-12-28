@@ -1,5 +1,7 @@
 import { ApiError } from './api-client.ts';
 import type { ApiClient } from './api-client.ts';
+import { hasShape, isFlag, isListOf, isMoment, isText, isTextOrNull, isWholeNumber, isWholeNumberOrNull, read } from './answer-shape.ts';
+import type { Check } from './answer-shape.ts';
 import { shootDay } from './studio-calendar.ts';
 
 export type ShootRole = 'PHOTO' | 'VIDEO';
@@ -77,22 +79,7 @@ export interface ShootList {
   hasMore: boolean;
 }
 
-type Fields = Record<string, unknown>;
-type Check = (value: unknown) => boolean;
-
-const isText: Check = value => typeof value === 'string';
-const isTextOrNull: Check = value => value === null || typeof value === 'string';
-const isWholeNumber: Check = value => Number.isSafeInteger(value);
-const isWholeNumberOrNull: Check = value => value === null || Number.isSafeInteger(value);
-const isFlag: Check = value => typeof value === 'boolean';
 const isRole: Check = value => value === 'PHOTO' || value === 'VIDEO';
-const isMoment: Check = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value);
-const isListOf = (check: Check): Check => value => Array.isArray(value) && value.every(check);
-
-function hasShape(shape: Record<string, Check>): Check {
-  return value => typeof value === 'object' && value !== null
-    && Object.entries(shape).every(([field, check]) => check((value as Fields)[field]));
-}
 
 const ROLE_SHAPE = { role: isRole, status: isText, count: isWholeNumberOrNull, submitted: isFlag, received: isFlag, amountPaise: isWholeNumber };
 const SHOOT_SHAPE = {
@@ -107,11 +94,6 @@ const isShootDetail = hasShape({
 const isPaySummary = hasShape({ earnedPaise: isWholeNumber, paidPaise: isWholeNumber, balancePaise: isWholeNumber });
 const isEarnedItem = hasShape({ eventId: isText, orderNumber: isWholeNumber, eventName: isText, eventDate: isMoment, role: isRole, amountPaise: isWholeNumber });
 const isPaymentItem = hasShape({ id: isText, amountPaise: isWholeNumber, paidAt: isMoment, method: isText });
-
-function read<T>(value: unknown, check: Check): T {
-  if (check(value)) return value as T;
-  throw new ApiError({ code: 'INVALID_RESPONSE', status: 200, message: 'Could not read the answer from your studio. Try again.' });
-}
 
 /** The two lists place each role by itself, so a shoot with one active and one cancelled role comes back once in each. */
 export function mergeShoots(shoots: Shoot[]): Shoot[] {
