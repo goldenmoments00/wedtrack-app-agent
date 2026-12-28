@@ -475,9 +475,10 @@ function SignInForm() {
         animationType="fade"
         onRequestClose={closeStudioModal}
       >
-        <Pressable style={styles.modalOverlay} onPress={closeStudioModal}>
+        {/* An accessible Pressable is one single element for VoiceOver, which hides the field and the buttons in it. */}
+        <Pressable accessible={false} style={styles.modalOverlay} onPress={closeStudioModal}>
           <KeyboardAvoidingView behavior="padding" style={styles.modalKeyboardSpace}>
-            <Pressable style={[styles.modalSheet, { paddingBottom: Math.max(insets.bottom, 22) }]} onPress={e => e.stopPropagation()}>
+            <Pressable accessible={false} style={[styles.modalSheet, { paddingBottom: Math.max(insets.bottom, 22) }]} onPress={e => e.stopPropagation()}>
               <View style={styles.modalSheetHeader}>
                 <View>
                   <Text style={styles.modalSheetTitle}>Select Studio Workspace</Text>
