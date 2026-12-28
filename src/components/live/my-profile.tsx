@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useCanGoBack } from 'expo-router';
 import { Button } from '@/components/common/button';
 import { useAuth } from '@/context/auth-context';
 import { liveAccountValues } from '@/context/auth-state';
@@ -81,7 +81,8 @@ function Identity({ isTab }: { isTab: boolean }) {
   const { session } = useAuth();
   const { colors, typography } = useTheme();
   // Opened cold from a link there is nothing to go back to and no tab bar.
-  const back = router.canGoBack()
+  const canGoBack = useCanGoBack();
+  const back = canGoBack
     ? <Button title="Back" variant="outline" onPress={() => router.back()} style={styles.back} />
     : <Button title="Home" variant="outline" onPress={() => router.replace('/(tabs)')} style={styles.back} />;
   return (

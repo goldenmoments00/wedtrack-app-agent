@@ -1,6 +1,6 @@
 import React from 'react';
 import { ScrollView, Text, Pressable, StyleSheet } from 'react-native';
-import { Redirect, router } from 'expo-router';
+import { Redirect, router, useCanGoBack } from 'expo-router';
 import { ScreenWrapper } from '@/components/common/screen-wrapper';
 import { useAuth } from '@/context/auth-context';
 import { agentScreen, liveScreen } from '@/context/auth-state';
@@ -11,6 +11,7 @@ export function LiveScreenGate({ navigator, name, params, children }: {
   navigator: 'root' | 'tabs'; name: string; params?: object; children: React.ReactElement;
 }) {
   const auth = useAuth();
+  const canGoBack = useCanGoBack();
   const content = liveScreen(auth, navigator, name);
   if (content === 'connected') return children;
   if (content === 'signIn') return <Redirect href="/(auth)/sign-in" />;
@@ -19,7 +20,7 @@ export function LiveScreenGate({ navigator, name, params, children }: {
   if (content === 'agent' && agentScreenName) return <AgentScreen name={agentScreenName} params={params} />;
   if (content === 'account') return <MyProfile isTab={navigator === 'tabs'} />;
   // Opened cold from a link there is nothing to go back to and no tab bar.
-  const needsHomeButton = navigator === 'root' && !router.canGoBack();
+  const needsHomeButton = navigator === 'root' && !canGoBack;
   return (
     <ScreenWrapper>
       <ScrollView contentContainerStyle={styles.content}>

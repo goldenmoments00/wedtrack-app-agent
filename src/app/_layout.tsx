@@ -46,7 +46,8 @@ function RootNavigator() {
       </Stack.Protected>
       <Stack.Protected guard={routes.app}>
         <Stack.Screen name="index" options={{ headerShown: false }} />
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        {/* The iPhone's back button on the next page shows this title. */}
+        <Stack.Screen name="(tabs)" options={{ title: 'Home', headerShown: false }} />
         <Stack.Screen
           name="orders/create-wedding"
           options={{ title: 'New Wedding Booking', presentation: 'modal' }}
@@ -72,7 +73,7 @@ function RootNavigator() {
         <Stack.Screen name="gaps/index" options={{ title: 'Integration Gap Register' }} />
       </Stack.Protected>
       <Stack.Protected guard={routes.signIn}>
-        <Stack.Screen name="(auth)/sign-in" options={{ headerShown: false }} />
+        <Stack.Screen name="(auth)/sign-in" options={{ title: 'Sign in', headerShown: false }} />
         <Stack.Screen name="(auth)/forgot-password" options={{ title: 'Reset Password' }} />
       </Stack.Protected>
     </Stack>

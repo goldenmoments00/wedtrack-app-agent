@@ -1,6 +1,6 @@
 import React, { useCallback, useState } from 'react';
 import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useCanGoBack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button } from '@/components/common/button';
 import { useLiveRead } from '@/hooks/use-live-read';
@@ -30,7 +30,8 @@ export function AgentShoot({ eventId }: { eventId: string }) {
   const readShoot = useCallback(() => agentWork.shoot(eventId), [eventId]);
   const live = useLiveRead(readShoot, eventId);
   // Opened cold from a link there is nothing to go back to.
-  const header = router.canGoBack() ? undefined : <Button title="Home" variant="outline" onPress={() => router.replace('/(tabs)')} style={styles.home} />;
+  const canGoBack = useCanGoBack();
+  const header = canGoBack ? undefined : <Button title="Home" variant="outline" onPress={() => router.replace('/(tabs)')} style={styles.home} />;
   return (
     <LivePage live={live} place="stack" header={header}>
       {shoot => (
