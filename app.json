@@ -37,7 +37,15 @@
       ],
       "expo-font",
       "expo-secure-store",
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "WedTrack Staff opens your photos so that you can choose a profile photo.",
+          "cameraPermission": "WedTrack Staff uses the camera so that you can take a profile photo.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

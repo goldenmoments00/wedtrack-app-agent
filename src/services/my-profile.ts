@@ -79,10 +79,10 @@ const isBadgeAnswer = hasShape({ items: isListOf(hasShape({ code: isText, awarde
 const isPayoutUpi = hasShape({ upiId: isTextOrNull, upiName: isTextOrNull, changedAt: value => value === null || isMoment(value) });
 
 export class MyProfileService {
-  private client: Pick<ApiClient, 'get' | 'patch' | 'put'>;
+  private client: Pick<ApiClient, 'get' | 'patch' | 'put' | 'request'>;
   private newKey: () => string;
 
-  constructor(client: Pick<ApiClient, 'get' | 'patch' | 'put'>, newKey: () => string) {
+  constructor(client: Pick<ApiClient, 'get' | 'patch' | 'put' | 'request'>, newKey: () => string) {
     this.client = client;
     this.newKey = newKey;
   }
@@ -99,7 +99,8 @@ export class MyProfileService {
     return read<{ items: BadgeAward[] }>(await this.client.get('/v1/me/achievements'), isBadgeAnswer).items;
   }
 
-  // A new key each time is safe for all three: saving the same values again changes nothing (backend spec 10 §5.1, §5.3).
+  // A new key each time is safe for all of these: saving the same values again changes nothing (backend spec 10 §5.1, §5.3),
+  // and the same photo sent again replaces the first copy, which the backend then deletes.
   async saveContact(changes: Partial<Contact>): Promise<void> {
     await this.client.patch('/v1/me/profile', changes, { idempotencyKey: this.newKey() });
   }
@@ -111,6 +112,21 @@ export class MyProfileService {
   async savePayoutUpi({ upiId, upiName, currentPassword }: PayoutUpiChange): Promise<void> {
     await this.client.put('/v1/me/payout-upi', { upiId, upiName, currentPassword }, { idempotencyKey: this.newKey() });
   }
+
+  async savePhoto(jpeg: Uint8Array<ArrayBuffer>): Promise<void> {
+    await this.client.request('/v1/me/photo', { method: 'PUT', body: jpeg, headers: { 'Content-Type': 'image/jpeg' }, idempotencyKey: this.newKey() });
+  }
+
+  async removePhoto(): Promise<void> {
+    await this.client.request('/v1/me/photo', { method: 'DELETE', idempotencyKey: this.newKey() });
+  }
+}
+
+/** Stands in for a photo: the first letters of the first and the last name. */
+export function initialsOf(name: string): string {
+  const words = name.trim().split(/\s+/);
+  const shown = words.length > 1 ? [words[0], words[words.length - 1]] : words;
+  return shown.map(word => Array.from(word)[0] ?? '').join('').toUpperCase();
 }
 
 /** The app draws the badges, so one that only a newer backend knows is skipped (backend spec 10 §5.2). */

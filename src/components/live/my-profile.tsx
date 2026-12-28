@@ -14,6 +14,7 @@ import { BadgesSection } from './badges';
 import { DetailsForm } from './details-form';
 import { LivePage, PageTitle, SectionTitle } from './live-page';
 import { PayoutUpiSection } from './payout-upi';
+import { ProfilePhotoSection } from './profile-photo';
 
 const NOT_ADDED = 'Not added yet';
 const readProfile = () => myProfile.profile();
@@ -53,6 +54,7 @@ export function MyProfile({ isTab }: { isTab: boolean }) {
     <LivePage live={{ ...profile, readAgain: readAll }} place="tab" header={<Identity isTab={isTab} />} footer={footer}>
       {saved => (
         <>
+          <ProfilePhotoSection saved={saved} onSaved={profile.readAgain} />
           <Card>
             <Row label="Phone" value={saved.phone} />
             <Row label="Age" value={saved.details.birthYear && ageText(saved.details.birthYear, currentYear)} />

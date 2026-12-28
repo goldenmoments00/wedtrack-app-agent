@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { afterFailedSave, ageText, contactOf, draftOf, experienceText, gearName, isUpiId, knownBadges, MyProfileService, readContact, readDraft, withSoftware } from '../src/services/my-profile.ts';
+import { afterFailedSave, ageText, contactOf, draftOf, experienceText, gearName, initialsOf, isUpiId, knownBadges, MyProfileService, readContact, readDraft, withSoftware } from '../src/services/my-profile.ts';
 import { ApiError } from '../src/services/api-client.ts';
 
 // Wire shape pinned to backend src/schemas/me.schema.ts (2026-12-28).
@@ -13,7 +13,8 @@ const payout = { upiId: 'arjun.mehta@okaxis', upiName: 'Arjun Mehta', changedAt:
 function service(answer) {
   const calls = [];
   const reply = method => async (path, body, options) => { calls.push({ method, path, body, key: options?.idempotencyKey }); if (answer instanceof Error) throw answer; return answer; };
-  return { calls, mine: new MyProfileService({ get: reply('GET'), patch: reply('PATCH'), put: reply('PUT') }, () => 'key-1') };
+  const request = async (path, options) => { calls.push({ path, ...options }); if (answer instanceof Error) throw answer; return answer; };
+  return { calls, mine: new MyProfileService({ get: reply('GET'), patch: reply('PATCH'), put: reply('PUT'), request }, () => 'key-1') };
 }
 const changesOf = (draft, saved = details) => readDraft(saved, { ...draftOf(saved), ...draft }, 2026);
 
@@ -131,4 +132,22 @@ test('after a failed save the draft is compared with what the studio holds, but 
   // A phone that never arrived can be cleared again.
   const noPhone = { ...profile, phone: null };
   assert.deepEqual(readContact(afterFailedSave(noPhone, ['phone'], noPhone), { name: 'Arjun Mehta', phone: '' }), {});
+});
+
+test('a photo is sent as the picture itself, not as JSON, and removed without a body, each with a key', async () => {
+  const { calls, mine } = service(profile);
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+  await mine.savePhoto(jpeg);
+  await mine.removePhoto();
+  assert.deepEqual(calls, [
+    { path: '/v1/me/photo', method: 'PUT', body: jpeg, headers: { 'Content-Type': 'image/jpeg' }, idempotencyKey: 'key-1' },
+    { path: '/v1/me/photo', method: 'DELETE', idempotencyKey: 'key-1' },
+  ]);
+});
+
+test('without a photo the first letters of the first and last name stand in', () => {
+  assert.equal(initialsOf('Arjun S. Mehta'), 'AM');
+  assert.equal(initialsOf('  ishita  '), 'I');
+  assert.equal(initialsOf('অর্ণব সেন'), 'অস');
+  assert.equal(initialsOf(' '), '');
 });

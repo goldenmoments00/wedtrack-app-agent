@@ -9,11 +9,13 @@ interface FormSheetProps {
   saveTitle: string;
   /** Resolves once everything is saved, which closes the form. What it throws is shown, and the form stays as typed. */
   save: () => Promise<void>;
+  /** While there is nothing to save, or it is not ready yet. */
+  isSaveDisabled?: boolean;
   onClose: () => void;
   children: React.ReactNode;
 }
 
-export function FormSheet({ title, saveTitle, save, onClose, children }: FormSheetProps) {
+export function FormSheet({ title, saveTitle, save, isSaveDisabled, onClose, children }: FormSheetProps) {
   const { colors, typography } = useTheme();
   const insets = useSafeAreaInsets();
   const [problem, setProblem] = useState<string | null>(null);
@@ -55,7 +57,7 @@ export function FormSheet({ title, saveTitle, save, onClose, children }: FormShe
           {problem && <Text accessibilityRole="alert" style={[typography.body, { color: colors.dangerText }]}>{problem}</Text>}
           <View style={styles.actions}>
             <Button title="Cancel" variant="outline" disabled={isSaving} onPress={onClose} style={styles.action} />
-            <Button title={saveTitle} isLoading={isSaving} onPress={() => { void pressSave(); }} style={styles.action} />
+            <Button title={saveTitle} isLoading={isSaving} disabled={isSaveDisabled} onPress={() => { void pressSave(); }} style={styles.action} />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
