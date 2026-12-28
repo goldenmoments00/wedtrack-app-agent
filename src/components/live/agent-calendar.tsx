@@ -104,11 +104,14 @@ function MonthGrid({ month, shoots, today, chosenDay, onChoose }: MonthGridProps
   );
 }
 
+// Not 100 / 7: on the iPhone seven of those come to just over the full width and Sunday wraps (seen 2026-12-28, iOS 26.5).
+const DAY_WIDTH = '14.28%';
+
 const styles = StyleSheet.create({
   grid: { borderWidth: 1, padding: 10 },
   week: { flexDirection: 'row', flexWrap: 'wrap' },
-  weekday: { width: `${100 / 7}%`, textAlign: 'center', paddingVertical: 6 },
-  cell: { width: `${100 / 7}%`, padding: 2 },
+  weekday: { width: DAY_WIDTH, textAlign: 'center', paddingVertical: 6 },
+  cell: { width: DAY_WIDTH, padding: 2 },
   day: { height: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent' },
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 6, justifyContent: 'center', paddingTop: 10 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
